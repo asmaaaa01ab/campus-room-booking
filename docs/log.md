@@ -12,3 +12,4 @@
 | 2026-12-12 | Asmae | E0 - Installation des skills | ? | npx introuvable : Node.js non installé. Installé Node.js LTS puis npx skills@latest add mattpocock/skills |
 | 2026-12-12 | Asmae | E0 - @setup-matt-pocock-skills | ? | RAS. GitHub Issues, labels par défaut conservés |
 | 2026-12-12 | Asmae | E0 - Projet Spring Boot + CI | 6m49s | CI en Java 25 corrigée en 21. spring-boot:run a échoué : port 8080 déjà utilisé |
+| 2026-12-13 | Asmae | E1 - Warm-up | 5m25s (agent) | L'agent a décidé seul : créneaux libres, pas de rôles, pas d'annulation, 3 salles en dur |
