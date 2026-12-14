@@ -12,7 +12,6 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,13 +39,15 @@ public class BookingController {
 	private final RoomRepository rooms;
 	private final BookingRepository bookings;
 	private final SlotRepository slots;
+	private final BookingService bookingService;
 
 	public BookingController(UserRepository users, RoomRepository rooms, BookingRepository bookings,
-			SlotRepository slots) {
+			SlotRepository slots, BookingService bookingService) {
 		this.users = users;
 		this.rooms = rooms;
 		this.bookings = bookings;
 		this.slots = slots;
+		this.bookingService = bookingService;
 	}
 
 	@GetMapping("/bookings/new")
@@ -78,7 +79,6 @@ public class BookingController {
 	}
 
 	@PostMapping("/bookings")
-	@Transactional
 	public String book(@RequestParam Long roomId, @RequestParam LocalDate date, @RequestParam LocalTime start,
 			@RequestParam LocalTime end, HttpSession session, Model model, HttpServletResponse response) {
 		User currentUser = currentUser(session);
@@ -94,11 +94,14 @@ public class BookingController {
 					"Choose an end from the Free Slots that follow the start Slot.", currentUser, model);
 		}
 
-		Booking booking = bookings.save(new Booking(currentUser, room, date, start, end));
-		for (LocalTime slot = start; slot.isBefore(end); slot = slot.plusMinutes(30)) {
-			slots.save(new Slot(booking, room, date, slot));
+		try {
+			Booking booking = bookingService.book(currentUser, room, date, start, end);
+			return "redirect:/bookings/" + booking.getId();
 		}
-		return "redirect:/bookings/" + booking.getId();
+		catch (ConflictException ex) {
+			response.setStatus(HttpStatus.CONFLICT.value());
+			return formView(room, date, start, ex.getMessage(), currentUser, model);
+		}
 	}
 
 	private User currentUser(HttpSession session) {

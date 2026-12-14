@@ -198,6 +198,90 @@ class BookingControllerTest {
 		assertEquals(0, bookings.count());
 	}
 
+	@Test
+	void aBookingWhoseStartIsAlreadyHeldIsRefusedInEnglishAndHoldsNothing() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Youssef Benali"));
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", date.toString())
+						.param("start", "09:00")
+						.param("end", "10:00")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString(
+						"Choose an end from the Free Slots that follow the start Slot.")));
+
+		assertEquals(1, bookings.count());
+		assertEquals(1, slots.findByRoomAndDate(ada, date).size());
+		assertEquals(LocalTime.parse("09:00"), slots.findByRoomAndDate(ada, date).get(0).getStart());
+	}
+
+	@Test
+	void aBookingThatStartsWhenAnotherEndsIsAccepted() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("10:00"), user("Youssef Benali"));
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", date.toString())
+						.param("start", "10:00")
+						.param("end", "11:00")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrlPattern("/bookings/*"));
+
+		assertEquals(2, bookings.count());
+		assertEquals(4, slots.findByRoomAndDate(ada, date).size());
+	}
+
+	@Test
+	void oneUserMayHoldTwoDifferentRoomsInTheSameSlot() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		Room turing = room("Turing 201");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Amina El Idrissi"));
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", turing.getId().toString())
+						.param("date", date.toString())
+						.param("start", "09:00")
+						.param("end", "09:30")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrlPattern("/bookings/*"));
+
+		assertEquals(2, bookings.count());
+		assertEquals(1, slots.findByRoomAndDate(ada, date).size());
+		assertEquals(1, slots.findByRoomAndDate(turing, date).size());
+	}
+
+	@Test
+	void theDayGridIsUnchangedAfterARefusedAttempt() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Youssef Benali"));
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", date.toString())
+						.param("start", "09:00")
+						.param("end", "10:00")
+						.session(session))
+				.andExpect(status().isBadRequest());
+
+		mockMvc.perform(get("/").session(session))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[3][normalize-space(.)='Youssef Benali (Student)']").exists())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[4]/a[normalize-space(.)='Free']").exists());
+	}
+
 	private void hold(Room room, LocalDate date, LocalTime start, LocalTime end, User holder) {
 		Booking booking = bookings.save(new Booking(holder, room, date, start, end));
 		for (LocalTime slot = start; slot.isBefore(end); slot = slot.plusMinutes(30)) {
