@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8" />
+	<title>Campus Room Booking</title>
+</head>
+<body>
+	<h1>Campus Room Booking</h1>
+
+	<form method="post" action="/switcher">
+		<label for="userId">Switch User</label>
+		<select id="userId" name="userId">
+			<option th:each="user : ${users}" th:value="${user.id}"
+					th:text="${user.displayName + ' (' + user.role.label + ')'}">Amina El Idrissi (Student)</option>
+		</select>
+		<button type="submit">Switch</button>
+	</form>
+
+	<p th:if="${currentUser != null}"
+			th:text="|Current User: ${currentUser.displayName} (${currentUser.role.label})|">Current User: Amina El Idrissi (Student)</p>
+
+	<p th:if="${currentUser == null}">Choose a User to see today's Day grid.</p>
+
+	<section th:if="${currentUser != null}">
+		<h2 th:text="|Today's Day grid — ${dateLabel}|">Today's Day grid — Monday, 14 December 2026</h2>
+
+		<table>
+			<thead>
+				<tr>
+					<th scope="col">Room</th>
+					<th scope="col" th:each="slot : ${slots}" th:text="${slot}">08:00</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="room : ${rooms}">
+					<th scope="row" th:text="${room.name}">Ada Lovelace 101</th>
+					<td th:each="slot : ${slots}">Free</td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
+</body>
+</html>
