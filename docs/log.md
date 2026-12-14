@@ -18,3 +18,4 @@
 | 2026-12-14 | Asmae | #13 Walking skeleton (PR #20) | ~20 min agent + réflexion | Port 8080 déjà utilisé sur la machine, essai fait sur 8081. 7 tests, relectures Standards et Spec par l'agent |
 | 2026-12-14 | Asmae | #14 Book a Free Slot | 26 min agent + réflexion | RAS, 8 cycles rouge/vert, une seule règle par ticket respectée |
 | 2026-12-14 | Asmae | #15 Conflit refusé en base | 23 min agent + réflexion | RAS, 22 tests, contrainte d'unicité sur Room + date + Slot, service transactionnel |
+| 2026-12-14 | Asmae | #16 Réserver à l'avance (PR #23) | ? | RAS, 40 tests, règle par règle en TDD, horizon 14 jours, Building hours 08:00–20:00 tous les jours, plafond 3 h, refus en anglais |
