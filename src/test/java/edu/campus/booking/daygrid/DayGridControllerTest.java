@@ -35,6 +35,7 @@ class DayGridControllerTest {
 	void homeWithoutCurrentUserShowsTheSwitcherAndNoDayGrid() throws Exception {
 		mockMvc.perform(get("/"))
 				.andExpect(status().isOk())
+				.andExpect(xpath("//form/label[@for='userId' and normalize-space(.)='Switcher']").exists())
 				.andExpect(content().string(containsString("Choose a User to see today's Day grid.")))
 				.andExpect(content().string(containsString("Amina El Idrissi (Student)")))
 				.andExpect(content().string(containsString("Youssef Benali (Student)")))

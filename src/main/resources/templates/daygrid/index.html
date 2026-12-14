@@ -8,7 +8,7 @@
 	<h1>Campus Room Booking</h1>
 
 	<form method="post" action="/switcher">
-		<label for="userId">Switch User</label>
+		<label for="userId">Switcher</label>
 		<select id="userId" name="userId">
 			<option th:each="user : ${users}" th:value="${user.id}"
 					th:text="${user.displayName + ' (' + user.role.label + ')'}">Amina El Idrissi (Student)</option>
