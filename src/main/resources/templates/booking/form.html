@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8" />
+	<title>Book a Room</title>
+</head>
+<body>
+	<h1>Book a Room</h1>
+
+	<form method="post" action="/switcher">
+		<label for="userId">Switcher</label>
+		<select id="userId" name="userId">
+			<option th:each="user : ${users}" th:value="${user.id}"
+					th:selected="${currentUser != null and user.id == currentUser.id}"
+					th:text="${user.displayName + ' (' + user.role.label + ')'}">Amina El Idrissi (Student)</option>
+		</select>
+		<button type="submit">Switch</button>
+	</form>
+
+	<p th:text="|Current User: ${currentUser.displayName} (${currentUser.role.label})|">Current User: Amina El Idrissi (Student)</p>
+
+	<h2 th:text="${room.name}">Ada Lovelace 101</h2>
+	<p th:text="|Capacity: ${room.capacity}|">Capacity: 30</p>
+	<p th:text="|Date: ${dateLabel}|">Date: Monday, 14 December 2026</p>
+	<p th:text="|Start: ${start}|">Start: 08:00</p>
+
+	<p th:if="${error != null}" th:text="${error}">Choose an end from the Free Slots that follow the start Slot.</p>
+
+	<form method="post" th:action="@{/bookings}">
+		<input type="hidden" name="roomId" th:value="${room.id}" />
+		<input type="hidden" name="date" th:value="${date}" />
+		<input type="hidden" name="start" th:value="${start}" />
+		<label for="end">End</label>
+		<select id="end" name="end">
+			<option th:each="end : ${endOptions}" th:value="${end}" th:text="${end}">09:00</option>
+		</select>
+		<button type="submit">Book</button>
+	</form>
+
+	<a href="/">Back to Day grid</a>
+</body>
+</html>

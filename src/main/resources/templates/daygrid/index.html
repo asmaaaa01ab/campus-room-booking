@@ -34,7 +34,12 @@
 			<tbody>
 				<tr th:each="room : ${rooms}">
 					<th scope="row" th:text="${room.name}">Ada Lovelace 101</th>
-					<td th:each="slot : ${slots}">Free</td>
+					<td th:each="slot : ${slots}"
+							th:with="holder=${heldSlots.get(room.id) != null ? heldSlots.get(room.id).get(slot) : null}">
+						<a th:if="${holder == null}"
+								th:href="@{/bookings/new(roomId=${room.id},date=${date},start=${slot})}">Free</a>
+						<span th:unless="${holder == null}" th:text="${holder}">Amina El Idrissi (Student)</span>
+					</td>
 				</tr>
 			</tbody>
 		</table>

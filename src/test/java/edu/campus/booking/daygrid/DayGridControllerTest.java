@@ -18,6 +18,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 
 import edu.campus.booking.FixedClockConfiguration;
+import edu.campus.booking.room.RoomRepository;
 import edu.campus.booking.user.UserRepository;
 
 @SpringBootTest
@@ -30,6 +31,9 @@ class DayGridControllerTest {
 
 	@Autowired
 	private UserRepository users;
+
+	@Autowired
+	private RoomRepository rooms;
 
 	@Test
 	void homeWithoutCurrentUserShowsTheSwitcherAndNoDayGrid() throws Exception {
@@ -76,6 +80,23 @@ class DayGridControllerTest {
 				.andExpect(xpath("//table/thead/tr/th[normalize-space(.)='08:00']").exists())
 				.andExpect(xpath("//table/thead/tr/th[normalize-space(.)='19:30']").exists())
 				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Free']").nodeCount(72));
+	}
+
+	@Test
+	void freeSlotsOnTheDayGridLinkToTheBookingForm() throws Exception {
+		Long roomId = rooms.findAll().stream()
+				.filter(room -> room.getName().equals("Ada Lovelace 101"))
+				.findFirst()
+				.orElseThrow()
+				.getId();
+
+		mockMvc.perform(get("/").session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]/td[1]/a"
+						+ "[normalize-space(.)='Free'"
+						+ " and contains(@href, 'roomId=" + roomId + "')"
+						+ " and contains(@href, 'date=2026-12-14')"
+						+ " and contains(@href, 'start=08')]").exists());
 	}
 
 	private MockHttpSession sessionAs(String displayName) throws Exception {
