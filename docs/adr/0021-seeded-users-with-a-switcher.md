@@ -1,0 +1,7 @@
+# Seeded Users chosen from a switcher replace accounts, passwords and registration
+
+People act in the app by choosing a seeded User from a dropdown; the choice is held in the session as the Current User, and the Day grid is only usable once one is chosen. A User has a display name and exactly one Role, Student or Staff. There is no password, no registration, no sign-in, no password reset and no Admin Role. This supersedes ADR-0001, ADR-0008, ADR-0013 and ADR-0014.
+
+Considered options: local accounts with passwords (superseded: the course scope puts real credentials out of scope, and it dragged in registration, password recovery and a first-Admin bootstrap); campus SSO (superseded with ADR-0001: an integration outside the scope); anonymous free-text names (rejected: no stable owner for cancellation and no reliable answer to "who has this Room"); keeping Admin as a third Role (rejected: every Admin power belonged to role management, room maintenance or password reset, all of which are gone, leaving only a cross-user cancellation power nobody asked for).
+
+Consequences: the switcher is not a security boundary — anyone can select any User and act as them, which is accepted for the course scope. "Owning User" remains a model property, used for cancellation and for the name shown on a held Slot. Changing the cast of Users means editing the seed and starting from a fresh database (ADR-0022).
