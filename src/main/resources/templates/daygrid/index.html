@@ -21,8 +21,17 @@
 
 	<p th:if="${currentUser == null}">Choose a User to see today's Day grid.</p>
 
-	<section th:if="${currentUser != null}">
-		<h2 th:text="|Today's Day grid — ${dateLabel}|">Today's Day grid — Monday, 14 December 2026</h2>
+	<p th:if="${error != null}" th:text="${error}">That date is outside the Booking horizon.</p>
+
+	<section th:if="${currentUser != null and date != null}">
+		<h2 th:text="|Day grid — ${dateLabel}|">Day grid — Monday, 14 December 2026</h2>
+
+		<nav>
+			<a th:if="${previousDate != null}" th:href="@{/(date=${previousDate})}">← Previous day</a>
+			<span th:unless="${previousDate != null}">← Previous day</span>
+			<a th:if="${nextDate != null}" th:href="@{/(date=${nextDate})}">Next day →</a>
+			<span th:unless="${nextDate != null}">Next day →</span>
+		</nav>
 
 		<table>
 			<thead>
@@ -36,9 +45,10 @@
 					<th scope="row" th:text="${room.name}">Ada Lovelace 101</th>
 					<td th:each="slot : ${slots}"
 							th:with="holder=${heldSlots.get(room.id) != null ? heldSlots.get(room.id).get(slot) : null}">
-						<a th:if="${holder == null}"
+						<span th:if="${holder != null}" th:text="${holder}">Amina El Idrissi (Student)</span>
+						<span th:if="${holder == null and pastSlots.contains(slot)}">Past</span>
+						<a th:if="${holder == null and !pastSlots.contains(slot)}"
 								th:href="@{/bookings/new(roomId=${room.id},date=${date},start=${slot})}">Free</a>
-						<span th:unless="${holder == null}" th:text="${holder}">Amina El Idrissi (Student)</span>
 					</td>
 				</tr>
 			</tbody>

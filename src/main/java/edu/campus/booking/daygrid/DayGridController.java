@@ -1,6 +1,5 @@
 package edu.campus.booking.daygrid;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -8,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Sort;
@@ -17,48 +17,61 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import edu.campus.booking.booking.BookingRules;
 import edu.campus.booking.booking.Slot;
 import edu.campus.booking.booking.SlotRepository;
 import edu.campus.booking.room.RoomRepository;
 import edu.campus.booking.user.User;
 import edu.campus.booking.user.UserRepository;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 @Controller
 public class DayGridController {
 
 	static final String CURRENT_USER_ID = "currentUserId";
+	static final String DATE_OUTSIDE_HORIZON_MESSAGE = "That date is outside the Booking horizon.";
 
-	private static final LocalTime BUILDING_HOURS_START = LocalTime.of(8, 0);
-	private static final LocalTime BUILDING_HOURS_END = LocalTime.of(20, 0);
 	private static final DateTimeFormatter DATE_LABEL = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",
 			Locale.ENGLISH);
 
 	private final UserRepository users;
 	private final RoomRepository rooms;
 	private final SlotRepository slots;
-	private final Clock clock;
+	private final BookingRules bookingRules;
 
-	public DayGridController(UserRepository users, RoomRepository rooms, SlotRepository slots, Clock clock) {
+	public DayGridController(UserRepository users, RoomRepository rooms, SlotRepository slots,
+			BookingRules bookingRules) {
 		this.users = users;
 		this.rooms = rooms;
 		this.slots = slots;
-		this.clock = clock;
+		this.bookingRules = bookingRules;
 	}
 
 	@GetMapping("/")
-	public String home(Model model, HttpSession session) {
+	public String home(@RequestParam(required = false) LocalDate date, Model model, HttpSession session,
+			HttpServletResponse response) {
 		model.addAttribute("users", users.findAll(Sort.by("displayName")));
 		Long currentUserId = (Long) session.getAttribute(CURRENT_USER_ID);
 		User currentUser = currentUserId == null ? null : users.findById(currentUserId).orElse(null);
 		model.addAttribute("currentUser", currentUser);
 		if (currentUser != null) {
-			LocalDate date = LocalDate.now(clock);
-			model.addAttribute("date", date);
-			model.addAttribute("dateLabel", date.format(DATE_LABEL));
+			LocalDate today = bookingRules.today();
+			LocalDate horizonEnd = bookingRules.horizonEnd();
+			LocalDate shownDate = date == null ? today : date;
+			if (!bookingRules.isInsideHorizon(shownDate)) {
+				response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+				model.addAttribute("error", DATE_OUTSIDE_HORIZON_MESSAGE);
+				return "daygrid/index";
+			}
+			model.addAttribute("date", shownDate);
+			model.addAttribute("dateLabel", shownDate.format(DATE_LABEL));
+			model.addAttribute("previousDate", shownDate.isAfter(today) ? shownDate.minusDays(1) : null);
+			model.addAttribute("nextDate", shownDate.isBefore(horizonEnd) ? shownDate.plusDays(1) : null);
 			model.addAttribute("rooms", rooms.findAll(Sort.by("name")));
 			model.addAttribute("slots", slots());
-			model.addAttribute("heldSlots", heldSlots(date));
+			model.addAttribute("pastSlots", pastSlots(shownDate));
+			model.addAttribute("heldSlots", heldSlots(shownDate));
 		}
 		return "daygrid/index";
 	}
@@ -77,13 +90,20 @@ public class DayGridController {
 						Collectors.toMap(Slot::getStart, slot -> holderLabel(slot.getBooking().getUser()))));
 	}
 
+	private Set<LocalTime> pastSlots(LocalDate date) {
+		return slots().stream()
+				.filter(slot -> bookingRules.hasStarted(date, slot))
+				.collect(Collectors.toSet());
+	}
+
 	private String holderLabel(User user) {
 		return user.getDisplayName() + " (" + user.getRole().getLabel() + ")";
 	}
 
 	private List<LocalTime> slots() {
 		List<LocalTime> slots = new ArrayList<>();
-		for (LocalTime start = BUILDING_HOURS_START; start.isBefore(BUILDING_HOURS_END); start = start.plusMinutes(30)) {
+		for (LocalTime start = BookingRules.BUILDING_HOURS_START;
+				start.isBefore(BookingRules.BUILDING_HOURS_END); start = start.plusMinutes(30)) {
 			slots.add(start);
 		}
 		return slots;

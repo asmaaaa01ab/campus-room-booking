@@ -1,5 +1,6 @@
 package edu.campus.booking.booking;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -30,8 +31,6 @@ import jakarta.servlet.http.HttpSession;
 public class BookingController {
 
 	private static final String CURRENT_USER_ID = "currentUserId";
-	private static final LocalTime BUILDING_HOURS_START = LocalTime.of(8, 0);
-	private static final LocalTime BUILDING_HOURS_END = LocalTime.of(20, 0);
 	private static final DateTimeFormatter DATE_LABEL = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",
 			Locale.ENGLISH);
 
@@ -40,19 +39,21 @@ public class BookingController {
 	private final BookingRepository bookings;
 	private final SlotRepository slots;
 	private final BookingService bookingService;
+	private final BookingRules bookingRules;
 
 	public BookingController(UserRepository users, RoomRepository rooms, BookingRepository bookings,
-			SlotRepository slots, BookingService bookingService) {
+			SlotRepository slots, BookingService bookingService, BookingRules bookingRules) {
 		this.users = users;
 		this.rooms = rooms;
 		this.bookings = bookings;
 		this.slots = slots;
 		this.bookingService = bookingService;
+		this.bookingRules = bookingRules;
 	}
 
 	@GetMapping("/bookings/new")
 	public String form(@RequestParam Long roomId, @RequestParam LocalDate date, @RequestParam LocalTime start,
-			Model model, HttpSession session) {
+			Model model, HttpSession session, HttpServletResponse response) {
 		User currentUser = currentUser(session);
 		if (currentUser == null) {
 			return "redirect:/";
@@ -60,7 +61,18 @@ public class BookingController {
 		Room room = rooms.findById(roomId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-		return formView(room, date, start, null, currentUser, model);
+		String error = null;
+		boolean canBook = true;
+		try {
+			bookingRules.checkStart(date, start);
+		}
+		catch (BookingRefusedException ex) {
+			response.setStatus(HttpStatus.BAD_REQUEST.value());
+			error = ex.getMessage();
+			canBook = false;
+		}
+
+		return formView(room, date, start, error, canBook, currentUser, model);
 	}
 
 	@GetMapping("/bookings/{id}")
@@ -88,10 +100,18 @@ public class BookingController {
 		Room room = rooms.findById(roomId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+		try {
+			bookingRules.checkRange(date, start, end);
+		}
+		catch (BookingRefusedException ex) {
+			response.setStatus(HttpStatus.BAD_REQUEST.value());
+			return formView(room, date, start, ex.getMessage(), canStart(date, start), currentUser, model);
+		}
+
 		if (!endOptions(room, date, start).contains(end)) {
 			response.setStatus(HttpStatus.BAD_REQUEST.value());
 			return formView(room, date, start,
-					"Choose an end from the Free Slots that follow the start Slot.", currentUser, model);
+					"Choose an end from the Free Slots that follow the start Slot.", true, currentUser, model);
 		}
 
 		try {
@@ -100,7 +120,7 @@ public class BookingController {
 		}
 		catch (ConflictException ex) {
 			response.setStatus(HttpStatus.CONFLICT.value());
-			return formView(room, date, start, ex.getMessage(), currentUser, model);
+			return formView(room, date, start, ex.getMessage(), true, currentUser, model);
 		}
 	}
 
@@ -109,8 +129,8 @@ public class BookingController {
 		return currentUserId == null ? null : users.findById(currentUserId).orElse(null);
 	}
 
-	private String formView(Room room, LocalDate date, LocalTime start, String error, User currentUser,
-			Model model) {
+	private String formView(Room room, LocalDate date, LocalTime start, String error, boolean canBook,
+			User currentUser, Model model) {
 		addCommonAttributes(model, currentUser);
 		model.addAttribute("room", room);
 		model.addAttribute("date", date);
@@ -118,7 +138,18 @@ public class BookingController {
 		model.addAttribute("start", start);
 		model.addAttribute("endOptions", endOptions(room, date, start));
 		model.addAttribute("error", error);
+		model.addAttribute("canBook", canBook);
 		return "booking/form";
+	}
+
+	private boolean canStart(LocalDate date, LocalTime start) {
+		try {
+			bookingRules.checkStart(date, start);
+			return true;
+		}
+		catch (BookingRefusedException ex) {
+			return false;
+		}
 	}
 
 	private void addCommonAttributes(Model model, User currentUser) {
@@ -134,15 +165,20 @@ public class BookingController {
 		if (!isSlotStart(start)) {
 			return ends;
 		}
-		for (LocalTime slot = start; slot.isBefore(BUILDING_HOURS_END) && !held.contains(slot);
+		for (LocalTime slot = start; slot.isBefore(BookingRules.BUILDING_HOURS_END) && !held.contains(slot);
 				slot = slot.plusMinutes(30)) {
-			ends.add(slot.plusMinutes(30));
+			LocalTime end = slot.plusMinutes(30);
+			if (Duration.between(start, end).toMinutes() > BookingRules.MAX_BOOKING_MINUTES) {
+				break;
+			}
+			ends.add(end);
 		}
 		return ends;
 	}
 
 	private boolean isSlotStart(LocalTime time) {
-		return !time.isBefore(BUILDING_HOURS_START) && time.isBefore(BUILDING_HOURS_END)
+		return !time.isBefore(BookingRules.BUILDING_HOURS_START)
+				&& time.isBefore(BookingRules.BUILDING_HOURS_END)
 				&& time.getMinute() % 30 == 0 && time.getSecond() == 0 && time.getNano() == 0;
 	}
 

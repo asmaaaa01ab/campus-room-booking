@@ -26,7 +26,7 @@
 
 	<p th:if="${error != null}" th:text="${error}">Choose an end from the Free Slots that follow the start Slot.</p>
 
-	<form method="post" th:action="@{/bookings}">
+	<form method="post" th:action="@{/bookings}" th:if="${canBook}">
 		<input type="hidden" name="roomId" th:value="${room.id}" />
 		<input type="hidden" name="date" th:value="${date}" />
 		<input type="hidden" name="start" th:value="${start}" />
