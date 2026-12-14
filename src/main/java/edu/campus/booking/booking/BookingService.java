@@ -18,14 +18,17 @@ public class BookingService {
 
 	private final BookingRepository bookings;
 	private final SlotRepository slots;
+	private final BookingRules rules;
 
-	public BookingService(BookingRepository bookings, SlotRepository slots) {
+	public BookingService(BookingRepository bookings, SlotRepository slots, BookingRules rules) {
 		this.bookings = bookings;
 		this.slots = slots;
+		this.rules = rules;
 	}
 
 	@Transactional
 	public Booking book(User user, Room room, LocalDate date, LocalTime start, LocalTime end) {
+		rules.checkRange(date, start, end);
 		try {
 			Booking booking = bookings.save(new Booking(user, room, date, start, end));
 			for (LocalTime slot = start; slot.isBefore(end); slot = slot.plusMinutes(30)) {

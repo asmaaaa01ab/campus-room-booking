@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -56,35 +57,230 @@ class BookingControllerTest {
 	}
 
 	@Test
+	void aDateOutsideTheHorizonIsRefusedOnTheFormAndNothingIsSaved() throws Exception {
+		Long adaId = roomId("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		for (String date : List.of("2026-12-13", "2026-12-29")) {
+			mockMvc.perform(get("/bookings/new")
+							.param("roomId", adaId.toString())
+							.param("date", date)
+							.param("start", "10:00")
+							.session(session))
+					.andExpect(status().isBadRequest())
+					.andExpect(content().string(containsString(
+							"Choose a date inside the Booking horizon, from today to 14 days ahead.")))
+					.andExpect(xpath("//form[@action='/bookings']").doesNotExist());
+
+			mockMvc.perform(post("/bookings")
+							.param("roomId", adaId.toString())
+							.param("date", date)
+							.param("start", "10:00")
+							.param("end", "11:00")
+							.session(session))
+					.andExpect(status().isBadRequest())
+					.andExpect(content().string(containsString(
+							"Choose a date inside the Booking horizon, from today to 14 days ahead.")));
+		}
+
+		assertEquals(0, bookings.count());
+		assertEquals(0, slots.count());
+	}
+
+	@Test
+	void aStartBeforeTheCurrentMomentIsRefusedOnTheFormAndNothingIsSaved() throws Exception {
+		Long adaId = roomId("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(get("/bookings/new")
+						.param("roomId", adaId.toString())
+						.param("date", "2026-12-14")
+						.param("start", "09:30")
+						.session(session))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString(
+						"Choose a start that is not before the current moment.")))
+				.andExpect(xpath("//form[@action='/bookings']").doesNotExist());
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", adaId.toString())
+						.param("date", "2026-12-14")
+						.param("start", "09:30")
+						.param("end", "10:30")
+						.session(session))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString(
+						"Choose a start that is not before the current moment.")));
+
+		assertEquals(0, bookings.count());
+		assertEquals(0, slots.count());
+	}
+
+	@Test
+	void theBookingHorizonAcceptsTodayAndTheFourteenthDayAheadOnTheForm() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(get("/bookings/new")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-28")
+						.param("start", "08:00")
+						.session(session))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//form[@action='/bookings']").exists());
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-14")
+						.param("start", "10:00")
+						.param("end", "11:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection());
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-28")
+						.param("start", "10:00")
+						.param("end", "11:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection());
+
+		assertEquals(2, bookings.count());
+		assertEquals(2, slots.findByDate(LocalDate.parse("2026-12-14")).size());
+		assertEquals(2, slots.findByDate(LocalDate.parse("2026-12-28")).size());
+	}
+
+	@Test
+	void buildingHoursApplyOnSaturdayOnTheForm() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		Room turing = room("Turing 201");
+		LocalDate saturday = LocalDate.parse("2026-12-19");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", saturday.toString())
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection());
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", saturday.toString())
+						.param("start", "17:00")
+						.param("end", "20:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection());
+
+		for (String[] range : List.of(new String[] { "07:30", "08:30" }, new String[] { "19:00", "21:00" })) {
+			mockMvc.perform(post("/bookings")
+							.param("roomId", turing.getId().toString())
+							.param("date", saturday.toString())
+							.param("start", range[0])
+							.param("end", range[1])
+							.session(session))
+					.andExpect(status().isBadRequest())
+					.andExpect(content().string(containsString(
+							"Choose a start and end inside Building hours, 08:00 to 20:00.")));
+		}
+
+		assertEquals(2, bookings.count());
+		assertEquals(8, slots.findByRoomAndDate(ada, saturday).size());
+		assertEquals(0, slots.findByRoomAndDate(turing, saturday).size());
+	}
+
+	@Test
+	void aBookingLongerThanThreeHoursIsRefusedOnTheForm() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		Room turing = room("Turing 201");
+		LocalDate date = LocalDate.parse("2026-12-15");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", date.toString())
+						.param("start", "09:00")
+						.param("end", "12:30")
+						.session(session))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString("A Booking may cover at most three hours.")));
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", turing.getId().toString())
+						.param("date", date.toString())
+						.param("start", "09:00")
+						.param("end", "12:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection());
+
+		assertEquals(1, bookings.count());
+		assertEquals(0, slots.findByRoomAndDate(ada, date).size());
+		assertEquals(6, slots.findByRoomAndDate(turing, date).size());
+	}
+
+	@Test
+	void anEndThatIsNotOnASlotBoundaryIsRefusedOnTheForm() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "10:00")
+						.param("end", "10:45")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString("Choose a start and end on a Slot boundary.")));
+
+		assertEquals(0, bookings.count());
+		assertEquals(0, slots.count());
+	}
+
+	@Test
+	void anEndThatIsNotAfterTheStartIsRefusedOnTheForm() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "10:00")
+						.param("end", "09:30")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString("Choose an end after the start.")));
+
+		assertEquals(0, bookings.count());
+		assertEquals(0, slots.count());
+	}
+
+	@Test
 	void bookingFormIsPrefilledAndShowsCapacityAndEndChoices() throws Exception {
 		Long adaId = roomId("Ada Lovelace 101");
 
 		mockMvc.perform(get("/bookings/new")
 						.param("roomId", adaId.toString())
-						.param("date", "2026-12-14")
+						.param("date", "2026-12-15")
 						.param("start", "08:00")
 						.session(sessionAs("Amina El Idrissi")))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Ada Lovelace 101")))
 				.andExpect(content().string(containsString("Capacity: 30")))
-				.andExpect(content().string(containsString("Monday, 14 December 2026")))
+				.andExpect(content().string(containsString("Tuesday, 15 December 2026")))
 				.andExpect(xpath("//form[@action='/bookings']/input[@type='hidden' and @name='roomId' and @value='" + adaId + "']").exists())
-				.andExpect(xpath("//form[@action='/bookings']/input[@type='hidden' and @name='date' and @value='2026-12-14']").exists())
+				.andExpect(xpath("//form[@action='/bookings']/input[@type='hidden' and @name='date' and @value='2026-12-15']").exists())
 				.andExpect(xpath("//form[@action='/bookings']/input[@type='hidden' and @name='start' and @value='08:00']").exists())
-				.andExpect(xpath("//select[@name='end']/option").nodeCount(24))
+				.andExpect(xpath("//select[@name='end']/option").nodeCount(6))
 				.andExpect(xpath("//select[@name='end']/option[1][@value='08:30']").exists())
-				.andExpect(xpath("//select[@name='end']/option[last()][@value='20:00']").exists());
+				.andExpect(xpath("//select[@name='end']/option[last()][@value='11:00']").exists());
 	}
 
 	@Test
 	void endOptionsStopAtTheFirstHeldSlot() throws Exception {
 		Room ada = room("Ada Lovelace 101");
-		hold(ada, LocalDate.parse("2026-12-14"), LocalTime.parse("10:00"), LocalTime.parse("11:00"),
+		hold(ada, LocalDate.parse("2026-12-15"), LocalTime.parse("10:00"), LocalTime.parse("11:00"),
 				user("Amina El Idrissi"));
 
 		mockMvc.perform(get("/bookings/new")
 						.param("roomId", ada.getId().toString())
-						.param("date", "2026-12-14")
+						.param("date", "2026-12-15")
 						.param("start", "09:00")
 						.session(sessionAs("Amina El Idrissi")))
 				.andExpect(status().isOk())
@@ -96,7 +292,7 @@ class BookingControllerTest {
 	@Test
 	void savingCreatesOneBookingAndOneSlotPerCoveredSlot() throws Exception {
 		Room ada = room("Ada Lovelace 101");
-		LocalDate date = LocalDate.parse("2026-12-14");
+		LocalDate date = LocalDate.parse("2026-12-15");
 
 		mockMvc.perform(post("/bookings")
 						.param("roomId", ada.getId().toString())
@@ -118,7 +314,7 @@ class BookingControllerTest {
 
 		MvcResult saved = mockMvc.perform(post("/bookings")
 						.param("roomId", ada.getId().toString())
-						.param("date", "2026-12-14")
+						.param("date", "2026-12-15")
 						.param("start", "08:00")
 						.param("end", "09:00")
 						.session(session))
@@ -132,7 +328,7 @@ class BookingControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Booking confirmed")))
 				.andExpect(content().string(containsString("Ada Lovelace 101")))
-				.andExpect(content().string(containsString("Monday, 14 December 2026")))
+				.andExpect(content().string(containsString("Tuesday, 15 December 2026")))
 				.andExpect(content().string(containsString("Start: 08:00")))
 				.andExpect(content().string(containsString("End: 09:00")));
 	}
@@ -144,13 +340,13 @@ class BookingControllerTest {
 
 		mockMvc.perform(post("/bookings")
 						.param("roomId", ada.getId().toString())
-						.param("date", "2026-12-14")
+						.param("date", "2026-12-15")
 						.param("start", "08:00")
 						.param("end", "09:00")
 						.session(session))
 				.andExpect(status().is3xxRedirection());
 
-		mockMvc.perform(get("/").session(session))
+		mockMvc.perform(get("/").param("date", "2026-12-15").session(session))
 				.andExpect(status().isOk())
 				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
 						+ "/td[1][normalize-space(.)='Amina El Idrissi (Student)']").exists())
@@ -163,7 +359,7 @@ class BookingControllerTest {
 	@Test
 	void aStaleEndIsRefusedAndTheFormExplainsWhy() throws Exception {
 		Room ada = room("Ada Lovelace 101");
-		LocalDate date = LocalDate.parse("2026-12-14");
+		LocalDate date = LocalDate.parse("2026-12-15");
 		hold(ada, date, LocalTime.parse("10:00"), LocalTime.parse("11:00"), user("Youssef Benali"));
 
 		mockMvc.perform(post("/bookings")
@@ -187,13 +383,13 @@ class BookingControllerTest {
 
 		mockMvc.perform(post("/bookings")
 						.param("roomId", ada.getId().toString())
-						.param("date", "2026-12-14")
+						.param("date", "2026-12-15")
 						.param("start", "08:15")
 						.param("end", "08:45")
 						.session(sessionAs("Amina El Idrissi")))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().string(containsString(
-						"Choose an end from the Free Slots that follow the start Slot.")));
+						"Choose a start and end on a Slot boundary.")));
 
 		assertEquals(0, bookings.count());
 	}
@@ -201,7 +397,7 @@ class BookingControllerTest {
 	@Test
 	void aBookingWhoseStartIsAlreadyHeldIsRefusedInEnglishAndHoldsNothing() throws Exception {
 		Room ada = room("Ada Lovelace 101");
-		LocalDate date = LocalDate.parse("2026-12-14");
+		LocalDate date = LocalDate.parse("2026-12-15");
 		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Youssef Benali"));
 
 		mockMvc.perform(post("/bookings")
@@ -242,7 +438,7 @@ class BookingControllerTest {
 	void oneUserMayHoldTwoDifferentRoomsInTheSameSlot() throws Exception {
 		Room ada = room("Ada Lovelace 101");
 		Room turing = room("Turing 201");
-		LocalDate date = LocalDate.parse("2026-12-14");
+		LocalDate date = LocalDate.parse("2026-12-15");
 		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Amina El Idrissi"));
 
 		mockMvc.perform(post("/bookings")
@@ -262,7 +458,7 @@ class BookingControllerTest {
 	@Test
 	void theDayGridIsUnchangedAfterARefusedAttempt() throws Exception {
 		Room ada = room("Ada Lovelace 101");
-		LocalDate date = LocalDate.parse("2026-12-14");
+		LocalDate date = LocalDate.parse("2026-12-15");
 		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Youssef Benali"));
 		MockHttpSession session = sessionAs("Amina El Idrissi");
 
@@ -274,7 +470,7 @@ class BookingControllerTest {
 						.session(session))
 				.andExpect(status().isBadRequest());
 
-		mockMvc.perform(get("/").session(session))
+		mockMvc.perform(get("/").param("date", "2026-12-15").session(session))
 				.andExpect(status().isOk())
 				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
 						+ "/td[3][normalize-space(.)='Youssef Benali (Student)']").exists())
