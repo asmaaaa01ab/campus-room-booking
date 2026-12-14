@@ -17,3 +17,4 @@
 | 2026-12-14 | Asmae | E3 - Tickets | ? | 7 tickets tracer-bullet (#13 à #19) créés depuis la spec #12 |
 | 2026-12-14 | Asmae | #13 Walking skeleton (PR #20) | ~20 min agent + réflexion | Port 8080 déjà utilisé sur la machine, essai fait sur 8081. 7 tests, relectures Standards et Spec par l'agent |
 | 2026-12-14 | Asmae | #14 Book a Free Slot | 26 min agent + réflexion | RAS, 8 cycles rouge/vert, une seule règle par ticket respectée |
+| 2026-12-14 | Asmae | #15 Conflit refusé en base | 23 min agent + réflexion | RAS, 22 tests, contrainte d'unicité sur Room + date + Slot, service transactionnel |
