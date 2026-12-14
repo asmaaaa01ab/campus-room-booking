@@ -1,0 +1,146 @@
+package edu.campus.booking.booking;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import edu.campus.booking.room.Room;
+import edu.campus.booking.room.RoomRepository;
+import edu.campus.booking.user.User;
+import edu.campus.booking.user.UserRepository;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+
+@Controller
+public class BookingController {
+
+	private static final String CURRENT_USER_ID = "currentUserId";
+	private static final LocalTime BUILDING_HOURS_START = LocalTime.of(8, 0);
+	private static final LocalTime BUILDING_HOURS_END = LocalTime.of(20, 0);
+	private static final DateTimeFormatter DATE_LABEL = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",
+			Locale.ENGLISH);
+
+	private final UserRepository users;
+	private final RoomRepository rooms;
+	private final BookingRepository bookings;
+	private final SlotRepository slots;
+
+	public BookingController(UserRepository users, RoomRepository rooms, BookingRepository bookings,
+			SlotRepository slots) {
+		this.users = users;
+		this.rooms = rooms;
+		this.bookings = bookings;
+		this.slots = slots;
+	}
+
+	@GetMapping("/bookings/new")
+	public String form(@RequestParam Long roomId, @RequestParam LocalDate date, @RequestParam LocalTime start,
+			Model model, HttpSession session) {
+		User currentUser = currentUser(session);
+		if (currentUser == null) {
+			return "redirect:/";
+		}
+		Room room = rooms.findById(roomId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+		return formView(room, date, start, null, currentUser, model);
+	}
+
+	@GetMapping("/bookings/{id}")
+	public String confirmation(@PathVariable Long id, Model model, HttpSession session) {
+		User currentUser = currentUser(session);
+		if (currentUser == null) {
+			return "redirect:/";
+		}
+		Booking booking = bookings.findById(id)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+		addCommonAttributes(model, currentUser);
+		model.addAttribute("booking", booking);
+		model.addAttribute("dateLabel", booking.getDate().format(DATE_LABEL));
+		return "booking/confirmation";
+	}
+
+	@PostMapping("/bookings")
+	@Transactional
+	public String book(@RequestParam Long roomId, @RequestParam LocalDate date, @RequestParam LocalTime start,
+			@RequestParam LocalTime end, HttpSession session, Model model, HttpServletResponse response) {
+		User currentUser = currentUser(session);
+		if (currentUser == null) {
+			return "redirect:/";
+		}
+		Room room = rooms.findById(roomId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+		if (!endOptions(room, date, start).contains(end)) {
+			response.setStatus(HttpStatus.BAD_REQUEST.value());
+			return formView(room, date, start,
+					"Choose an end from the Free Slots that follow the start Slot.", currentUser, model);
+		}
+
+		Booking booking = bookings.save(new Booking(currentUser, room, date, start, end));
+		for (LocalTime slot = start; slot.isBefore(end); slot = slot.plusMinutes(30)) {
+			slots.save(new Slot(booking, room, date, slot));
+		}
+		return "redirect:/bookings/" + booking.getId();
+	}
+
+	private User currentUser(HttpSession session) {
+		Long currentUserId = (Long) session.getAttribute(CURRENT_USER_ID);
+		return currentUserId == null ? null : users.findById(currentUserId).orElse(null);
+	}
+
+	private String formView(Room room, LocalDate date, LocalTime start, String error, User currentUser,
+			Model model) {
+		addCommonAttributes(model, currentUser);
+		model.addAttribute("room", room);
+		model.addAttribute("date", date);
+		model.addAttribute("dateLabel", date.format(DATE_LABEL));
+		model.addAttribute("start", start);
+		model.addAttribute("endOptions", endOptions(room, date, start));
+		model.addAttribute("error", error);
+		return "booking/form";
+	}
+
+	private void addCommonAttributes(Model model, User currentUser) {
+		model.addAttribute("users", users.findAll(Sort.by("displayName")));
+		model.addAttribute("currentUser", currentUser);
+	}
+
+	private List<LocalTime> endOptions(Room room, LocalDate date, LocalTime start) {
+		Set<LocalTime> held = slots.findByRoomAndDate(room, date).stream()
+				.map(Slot::getStart)
+				.collect(Collectors.toSet());
+		List<LocalTime> ends = new ArrayList<>();
+		if (!isSlotStart(start)) {
+			return ends;
+		}
+		for (LocalTime slot = start; slot.isBefore(BUILDING_HOURS_END) && !held.contains(slot);
+				slot = slot.plusMinutes(30)) {
+			ends.add(slot.plusMinutes(30));
+		}
+		return ends;
+	}
+
+	private boolean isSlotStart(LocalTime time) {
+		return !time.isBefore(BUILDING_HOURS_START) && time.isBefore(BUILDING_HOURS_END)
+				&& time.getMinute() % 30 == 0 && time.getSecond() == 0 && time.getNano() == 0;
+	}
+
+}

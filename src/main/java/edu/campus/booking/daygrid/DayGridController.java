@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Controller;
@@ -15,6 +17,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import edu.campus.booking.booking.Slot;
+import edu.campus.booking.booking.SlotRepository;
 import edu.campus.booking.room.RoomRepository;
 import edu.campus.booking.user.User;
 import edu.campus.booking.user.UserRepository;
@@ -32,11 +36,13 @@ public class DayGridController {
 
 	private final UserRepository users;
 	private final RoomRepository rooms;
+	private final SlotRepository slots;
 	private final Clock clock;
 
-	public DayGridController(UserRepository users, RoomRepository rooms, Clock clock) {
+	public DayGridController(UserRepository users, RoomRepository rooms, SlotRepository slots, Clock clock) {
 		this.users = users;
 		this.rooms = rooms;
+		this.slots = slots;
 		this.clock = clock;
 	}
 
@@ -47,9 +53,12 @@ public class DayGridController {
 		User currentUser = currentUserId == null ? null : users.findById(currentUserId).orElse(null);
 		model.addAttribute("currentUser", currentUser);
 		if (currentUser != null) {
-			model.addAttribute("dateLabel", LocalDate.now(clock).format(DATE_LABEL));
+			LocalDate date = LocalDate.now(clock);
+			model.addAttribute("date", date);
+			model.addAttribute("dateLabel", date.format(DATE_LABEL));
 			model.addAttribute("rooms", rooms.findAll(Sort.by("name")));
 			model.addAttribute("slots", slots());
+			model.addAttribute("heldSlots", heldSlots(date));
 		}
 		return "daygrid/index";
 	}
@@ -60,6 +69,16 @@ public class DayGridController {
 			session.setAttribute(CURRENT_USER_ID, userId);
 		}
 		return "redirect:/";
+	}
+
+	private Map<Long, Map<LocalTime, String>> heldSlots(LocalDate date) {
+		return slots.findByDate(date).stream()
+				.collect(Collectors.groupingBy(slot -> slot.getRoom().getId(),
+						Collectors.toMap(Slot::getStart, slot -> holderLabel(slot.getBooking().getUser()))));
+	}
+
+	private String holderLabel(User user) {
+		return user.getDisplayName() + " (" + user.getRole().getLabel() + ")";
 	}
 
 	private List<LocalTime> slots() {

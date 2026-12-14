@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8" />
+	<title>Booking confirmed</title>
+</head>
+<body>
+	<h1>Booking confirmed</h1>
+
+	<form method="post" action="/switcher">
+		<label for="userId">Switcher</label>
+		<select id="userId" name="userId">
+			<option th:each="user : ${users}" th:value="${user.id}"
+					th:selected="${currentUser != null and user.id == currentUser.id}"
+					th:text="${user.displayName + ' (' + user.role.label + ')'}">Amina El Idrissi (Student)</option>
+		</select>
+		<button type="submit">Switch</button>
+	</form>
+
+	<p th:text="|Current User: ${currentUser.displayName} (${currentUser.role.label})|">Current User: Amina El Idrissi (Student)</p>
+
+	<p th:text="|Room: ${booking.room.name}|">Room: Ada Lovelace 101</p>
+	<p th:text="|Date: ${dateLabel}|">Date: Monday, 14 December 2026</p>
+	<p th:text="|Start: ${booking.start}|">Start: 08:00</p>
+	<p th:text="|End: ${booking.end}|">End: 09:00</p>
+
+	<a href="/">Back to Day grid</a>
+</body>
+</html>
