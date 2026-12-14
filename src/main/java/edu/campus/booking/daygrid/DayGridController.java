@@ -18,8 +18,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import edu.campus.booking.booking.BookingRules;
+import edu.campus.booking.booking.RestrictedRoomRule;
 import edu.campus.booking.booking.Slot;
 import edu.campus.booking.booking.SlotRepository;
+import edu.campus.booking.room.Room;
 import edu.campus.booking.room.RoomRepository;
 import edu.campus.booking.user.User;
 import edu.campus.booking.user.UserRepository;
@@ -39,13 +41,15 @@ public class DayGridController {
 	private final RoomRepository rooms;
 	private final SlotRepository slots;
 	private final BookingRules bookingRules;
+	private final RestrictedRoomRule restrictedRoomRule;
 
 	public DayGridController(UserRepository users, RoomRepository rooms, SlotRepository slots,
-			BookingRules bookingRules) {
+			BookingRules bookingRules, RestrictedRoomRule restrictedRoomRule) {
 		this.users = users;
 		this.rooms = rooms;
 		this.slots = slots;
 		this.bookingRules = bookingRules;
+		this.restrictedRoomRule = restrictedRoomRule;
 	}
 
 	@GetMapping("/")
@@ -68,7 +72,12 @@ public class DayGridController {
 			model.addAttribute("dateLabel", shownDate.format(DATE_LABEL));
 			model.addAttribute("previousDate", shownDate.isAfter(today) ? shownDate.minusDays(1) : null);
 			model.addAttribute("nextDate", shownDate.isBefore(horizonEnd) ? shownDate.plusDays(1) : null);
-			model.addAttribute("rooms", rooms.findAll(Sort.by("name")));
+			List<Room> allRooms = rooms.findAll(Sort.by("name"));
+			model.addAttribute("rooms", allRooms);
+			model.addAttribute("bookableRoomIds", allRooms.stream()
+					.filter(room -> restrictedRoomRule.canBook(currentUser, room))
+					.map(Room::getId)
+					.collect(Collectors.toSet()));
 			model.addAttribute("slots", slots());
 			model.addAttribute("pastSlots", pastSlots(shownDate));
 			model.addAttribute("heldSlots", heldSlots(shownDate));
