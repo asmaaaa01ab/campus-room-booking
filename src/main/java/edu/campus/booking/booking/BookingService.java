@@ -39,7 +39,10 @@ public class BookingService {
 
 	@Transactional(readOnly = true)
 	public void checkBookingLimit(User user) {
-		LocalDateTime now = rules.now();
+		checkBookingLimit(user, rules.now());
+	}
+
+	private void checkBookingLimit(User user, LocalDateTime now) {
 		if (bookings.countUpcomingActiveBookings(user, now.toLocalDate(), now.toLocalTime())
 				>= BookingRules.BOOKING_LIMIT) {
 			throw new BookingLimitException(BOOKING_LIMIT_MESSAGE);
@@ -50,11 +53,7 @@ public class BookingService {
 	public Booking book(User user, Room room, LocalDate date, LocalTime start, LocalTime end) {
 		rules.checkRange(date, start, end);
 		User lockedUser = users.findByIdForUpdate(user.getId()).orElseThrow();
-		LocalDateTime now = rules.now();
-		if (bookings.countUpcomingActiveBookings(lockedUser, now.toLocalDate(), now.toLocalTime())
-				>= BookingRules.BOOKING_LIMIT) {
-			throw new BookingLimitException(BOOKING_LIMIT_MESSAGE);
-		}
+		checkBookingLimit(lockedUser, rules.now());
 		try {
 			Booking booking = bookings.save(new Booking(lockedUser, room, date, start, end));
 			for (LocalTime slot = start; slot.isBefore(end); slot = slot.plusMinutes(30)) {
