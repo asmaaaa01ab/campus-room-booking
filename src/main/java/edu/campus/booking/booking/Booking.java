@@ -37,6 +37,9 @@ public class Booking {
 	@Column(name = "end_time", nullable = false)
 	private LocalTime end;
 
+	@Column(nullable = false, columnDefinition = "boolean default false")
+	private boolean cancelled;
+
 	protected Booking() {
 	}
 
@@ -70,6 +73,14 @@ public class Booking {
 
 	public LocalTime getEnd() {
 		return end;
+	}
+
+	public boolean isCancelled() {
+		return cancelled;
+	}
+
+	public void cancel() {
+		this.cancelled = true;
 	}
 
 }

@@ -13,4 +13,6 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
 
 	List<Slot> findByDate(LocalDate date);
 
+	void deleteByBooking(Booking booking);
+
 }

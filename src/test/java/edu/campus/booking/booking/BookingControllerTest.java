@@ -2,10 +2,13 @@ package edu.campus.booking.booking;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.xpath;
@@ -548,6 +551,185 @@ class BookingControllerTest {
 						+ "/td[3][normalize-space(.)='Youssef Benali (Student)']").exists())
 				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
 						+ "/td[4]/a[normalize-space(.)='Free']").exists());
+	}
+
+	@Test
+	void theOwningUserSeesACancellationActionOnAConfirmationThatHasNotStarted() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection())
+				.andReturn();
+
+		String confirmationUrl = saved.getResponse().getRedirectedUrl();
+		mockMvc.perform(get(confirmationUrl).session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Booking confirmed")))
+				.andExpect(xpath("//form[@action='" + confirmationUrl + "/cancellation']"
+						+ "/button[normalize-space(.)='Cancel Booking']").exists());
+	}
+
+	@Test
+	void cancellingKeepsTheBookingReadableAtItsConfirmation() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection())
+				.andReturn();
+		String confirmationUrl = saved.getResponse().getRedirectedUrl();
+
+		mockMvc.perform(post(confirmationUrl + "/cancellation").session(session))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl(confirmationUrl));
+
+		mockMvc.perform(get(confirmationUrl).session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Booking cancelled")))
+				.andExpect(content().string(containsString("Ada Lovelace 101")))
+				.andExpect(content().string(containsString("Tuesday, 15 December 2026")))
+				.andExpect(content().string(containsString("Start: 08:00")))
+				.andExpect(content().string(containsString("End: 09:00")))
+				.andExpect(xpath("//form[@action='" + confirmationUrl + "/cancellation']").doesNotExist());
+
+		assertEquals(1, bookings.count());
+		Long bookingId = Long.valueOf(confirmationUrl.substring(confirmationUrl.lastIndexOf('/') + 1));
+		assertTrue(bookings.findById(bookingId).orElseThrow().isCancelled());
+	}
+
+	@Test
+	void cancellingFreesTheSlotsOnTheDayGridAndTheyCanBeBookedAgain() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession amina = sessionAs("Amina El Idrissi");
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(amina))
+				.andExpect(status().is3xxRedirection())
+				.andReturn();
+		String confirmationUrl = saved.getResponse().getRedirectedUrl();
+
+		mockMvc.perform(post(confirmationUrl + "/cancellation").session(amina))
+				.andExpect(status().is3xxRedirection());
+
+		mockMvc.perform(get("/").param("date", "2026-12-15").session(amina))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[1]/a[normalize-space(.)='Free']").exists())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[2]/a[normalize-space(.)='Free']").exists());
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(sessionAs("Youssef Benali")))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrlPattern("/bookings/*"));
+
+		assertEquals(2, bookings.count());
+		assertEquals(2, slots.findByRoomAndDate(ada, LocalDate.parse("2026-12-15")).size());
+	}
+
+	@Test
+	void anotherUserSeesNoCancellationActionAndCannotCancel() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession amina = sessionAs("Amina El Idrissi");
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(amina))
+				.andExpect(status().is3xxRedirection())
+				.andReturn();
+		String confirmationUrl = saved.getResponse().getRedirectedUrl();
+		Long bookingId = Long.valueOf(confirmationUrl.substring(confirmationUrl.lastIndexOf('/') + 1));
+		MockHttpSession youssef = sessionAs("Youssef Benali");
+
+		mockMvc.perform(get(confirmationUrl).session(youssef))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//form[@action='" + confirmationUrl + "/cancellation']").doesNotExist());
+
+		mockMvc.perform(post(confirmationUrl + "/cancellation").session(youssef))
+				.andExpect(status().isForbidden())
+				.andExpect(content().string(containsString("You can cancel only your own Booking.")));
+
+		assertFalse(bookings.findById(bookingId).orElseThrow().isCancelled());
+		assertEquals(2, slots.findByRoomAndDate(ada, LocalDate.parse("2026-12-15")).size());
+
+		mockMvc.perform(get(confirmationUrl).session(amina))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Booking confirmed")))
+				.andExpect(xpath("//form[@action='" + confirmationUrl + "/cancellation']").exists());
+	}
+
+	@Test
+	void aStartedBookingHasNoCancellationActionAndCannotBeCancelled() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		hold(ada, date, LocalTime.parse("09:00"), LocalTime.parse("09:30"), user("Amina El Idrissi"));
+		Long bookingId = bookings.findAll().get(0).getId();
+		String confirmationUrl = "/bookings/" + bookingId;
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		mockMvc.perform(get(confirmationUrl).session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Booking confirmed")))
+				.andExpect(xpath("//form[@action='" + confirmationUrl + "/cancellation']").doesNotExist());
+
+		mockMvc.perform(post(confirmationUrl + "/cancellation").session(session))
+				.andExpect(status().isConflict())
+				.andExpect(content().string(containsString(
+						"A Booking cannot be cancelled once its first Slot has started.")));
+
+		assertFalse(bookings.findById(bookingId).orElseThrow().isCancelled());
+		assertEquals(1, slots.findByRoomAndDate(ada, date).size());
+	}
+
+	@Test
+	void noEditOrMoveActionExistsForABooking() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		MockHttpSession session = sessionAs("Amina El Idrissi");
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", ada.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection())
+				.andReturn();
+		String confirmationUrl = saved.getResponse().getRedirectedUrl();
+
+		mockMvc.perform(get(confirmationUrl).session(session))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//a[contains(@href, 'edit') or contains(@href, 'move')]").doesNotExist())
+				.andExpect(xpath("//form[contains(@action, 'edit') or contains(@action, 'move')]").doesNotExist())
+				.andExpect(xpath("//button[contains(normalize-space(.), 'Edit') or contains(normalize-space(.), 'Move')]").doesNotExist());
+
+		for (String action : List.of("/edit", "/move")) {
+			mockMvc.perform(get(confirmationUrl + action).session(session))
+					.andExpect(status().isNotFound());
+			mockMvc.perform(post(confirmationUrl + action).session(session))
+					.andExpect(status().isNotFound());
+		}
 	}
 
 	private void hold(Room room, LocalDate date, LocalTime start, LocalTime end, User holder) {

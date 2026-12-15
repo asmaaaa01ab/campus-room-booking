@@ -94,11 +94,29 @@ public class BookingController {
 		}
 		Booking booking = bookings.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		return confirmationView(booking, currentUser, null, model);
+	}
 
-		addCommonAttributes(model, currentUser);
-		model.addAttribute("booking", booking);
-		model.addAttribute("dateLabel", booking.getDate().format(DATE_LABEL));
-		return "booking/confirmation";
+	@PostMapping("/bookings/{id}/cancellation")
+	public String cancel(@PathVariable Long id, HttpSession session, Model model, HttpServletResponse response) {
+		User currentUser = currentUser(session);
+		if (currentUser == null) {
+			return "redirect:/";
+		}
+		Booking booking = bookings.findById(id)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		try {
+			bookingService.cancel(booking, currentUser);
+		}
+		catch (NotOwningUserException ex) {
+			response.setStatus(HttpStatus.FORBIDDEN.value());
+			return confirmationView(booking, currentUser, ex.getMessage(), model);
+		}
+		catch (CancellationRefusedException ex) {
+			response.setStatus(HttpStatus.CONFLICT.value());
+			return confirmationView(booking, currentUser, ex.getMessage(), model);
+		}
+		return "redirect:/bookings/" + booking.getId();
 	}
 
 	@PostMapping("/bookings")
@@ -146,6 +164,21 @@ public class BookingController {
 	private User currentUser(HttpSession session) {
 		Long currentUserId = (Long) session.getAttribute(CURRENT_USER_ID);
 		return currentUserId == null ? null : users.findById(currentUserId).orElse(null);
+	}
+
+	private boolean canCancel(Booking booking, User currentUser) {
+		return booking.getUser().getId().equals(currentUser.getId())
+				&& !booking.isCancelled()
+				&& !bookingRules.hasStarted(booking.getDate(), booking.getStart());
+	}
+
+	private String confirmationView(Booking booking, User currentUser, String error, Model model) {
+		addCommonAttributes(model, currentUser);
+		model.addAttribute("booking", booking);
+		model.addAttribute("dateLabel", booking.getDate().format(DATE_LABEL));
+		model.addAttribute("canCancel", canCancel(booking, currentUser));
+		model.addAttribute("error", error);
+		return "booking/confirmation";
 	}
 
 	private String formView(Room room, LocalDate date, LocalTime start, String error, boolean canBook,
