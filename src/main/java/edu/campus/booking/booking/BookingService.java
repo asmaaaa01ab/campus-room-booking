@@ -15,6 +15,10 @@ public class BookingService {
 
 	static final String CONFLICT_MESSAGE =
 			"That Room is no longer free for one of those Slots. Choose another end.";
+	static final String NOT_OWNING_USER_MESSAGE = "You can cancel only your own Booking.";
+	static final String ALREADY_STARTED_MESSAGE =
+			"A Booking cannot be cancelled once its first Slot has started.";
+	static final String ALREADY_CANCELLED_MESSAGE = "This Booking is already cancelled.";
 
 	private final BookingRepository bookings;
 	private final SlotRepository slots;
@@ -40,6 +44,22 @@ public class BookingService {
 		catch (DataIntegrityViolationException ex) {
 			throw new ConflictException(CONFLICT_MESSAGE);
 		}
+	}
+
+	@Transactional
+	public void cancel(Booking booking, User user) {
+		if (!booking.getUser().getId().equals(user.getId())) {
+			throw new NotOwningUserException(NOT_OWNING_USER_MESSAGE);
+		}
+		if (booking.isCancelled()) {
+			throw new CancellationRefusedException(ALREADY_CANCELLED_MESSAGE);
+		}
+		if (rules.hasStarted(booking.getDate(), booking.getStart())) {
+			throw new CancellationRefusedException(ALREADY_STARTED_MESSAGE);
+		}
+		booking.cancel();
+		bookings.save(booking);
+		slots.deleteByBooking(booking);
 	}
 
 }

@@ -1,7 +1,9 @@
 package edu.campus.booking.booking;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -196,6 +198,73 @@ class BookingServiceTest {
 
 		assertEquals(0, bookings.count());
 		assertEquals(0, slots.count());
+	}
+
+	@Test
+	void theOwningUserCancelsABookingBeforeItStartsAndTheRecordStays() {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-15");
+		User amina = user("Amina El Idrissi");
+		Booking booking = bookingService.book(amina, ada, date,
+				LocalTime.parse("10:00"), LocalTime.parse("11:00"));
+
+		bookingService.cancel(booking, amina);
+
+		Booking stored = bookings.findById(booking.getId()).orElseThrow();
+		assertTrue(stored.isCancelled());
+		assertEquals(1, bookings.count());
+		assertEquals(0, slots.findByRoomAndDate(ada, date).size());
+	}
+
+	@Test
+	void anotherUserCannotCancelTheBookingAndNothingChanges() {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-15");
+		User amina = user("Amina El Idrissi");
+		Booking booking = bookingService.book(amina, ada, date,
+				LocalTime.parse("10:00"), LocalTime.parse("11:00"));
+
+		NotOwningUserException refusal = assertThrows(NotOwningUserException.class,
+				() -> bookingService.cancel(booking, user("Youssef Benali")));
+
+		assertEquals("You can cancel only your own Booking.", refusal.getMessage());
+		Booking stored = bookings.findById(booking.getId()).orElseThrow();
+		assertFalse(stored.isCancelled());
+		assertEquals(2, slots.findByRoomAndDate(ada, date).size());
+	}
+
+	@Test
+	void aBookingCannotBeCancelledOnceItsFirstSlotHasStarted() {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-14");
+		User amina = user("Amina El Idrissi");
+		hold(ada, date, LocalTime.parse("09:00"), amina);
+		Booking started = bookings.findAll().get(0);
+
+		CancellationRefusedException refusal = assertThrows(CancellationRefusedException.class,
+				() -> bookingService.cancel(started, amina));
+
+		assertEquals("A Booking cannot be cancelled once its first Slot has started.",
+				refusal.getMessage());
+		assertFalse(bookings.findById(started.getId()).orElseThrow().isCancelled());
+		assertEquals(1, slots.findByRoomAndDate(ada, date).size());
+	}
+
+	@Test
+	void anAlreadyCancelledBookingCannotBeCancelledAgain() {
+		Room ada = room("Ada Lovelace 101");
+		LocalDate date = LocalDate.parse("2026-12-15");
+		User amina = user("Amina El Idrissi");
+		Booking booking = bookingService.book(amina, ada, date,
+				LocalTime.parse("10:00"), LocalTime.parse("11:00"));
+		bookingService.cancel(booking, amina);
+
+		CancellationRefusedException refusal = assertThrows(CancellationRefusedException.class,
+				() -> bookingService.cancel(booking, amina));
+
+		assertEquals("This Booking is already cancelled.", refusal.getMessage());
+		assertEquals(1, bookings.count());
+		assertEquals(0, slots.findByRoomAndDate(ada, date).size());
 	}
 
 	private void hold(Room room, LocalDate date, LocalTime start, User holder) {
