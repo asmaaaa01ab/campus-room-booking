@@ -22,3 +22,4 @@
 | 2026-12-14 | Asmae | #17 Salles restreintes | 11 min agent + réflexion | 403 GET et POST, tests HTTP seulement, 45 tests |
 | 2026-12-15 | Asmae | #18 Annulation par le propriétaire | ? | RAS, 55 tests, 403 pour un autre User, 409 si le Booking a commencé ou est déjà annulé, Slots libérés pour le Day grid, aucune action d'édition ou de déplacement |
 | 2026-12-15 | Asmae | #19 Dates passées et mes Bookings | ? | RAS, 61 tests, Day grid en lecture seule avec bandeau, My Bookings groupé Upcoming/Past, annulées marquées, chaque entrée vers sa confirmation |
+| 2026-12-15 | Asmae | Demande de changement : grilling (session-2) | ? | La demande du client était floue (limiter les réservations par personne) : 8 questions, ADR-0025, 2 termes de glossaire |
