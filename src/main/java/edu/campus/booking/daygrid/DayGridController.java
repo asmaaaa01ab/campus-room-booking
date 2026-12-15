@@ -63,14 +63,15 @@ public class DayGridController {
 			LocalDate today = bookingRules.today();
 			LocalDate horizonEnd = bookingRules.horizonEnd();
 			LocalDate shownDate = date == null ? today : date;
-			if (!bookingRules.isInsideHorizon(shownDate)) {
+			if (shownDate.isAfter(horizonEnd)) {
 				response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 				model.addAttribute("error", DATE_OUTSIDE_HORIZON_MESSAGE);
 				return "daygrid/index";
 			}
 			model.addAttribute("date", shownDate);
 			model.addAttribute("dateLabel", shownDate.format(DATE_LABEL));
-			model.addAttribute("previousDate", shownDate.isAfter(today) ? shownDate.minusDays(1) : null);
+			model.addAttribute("readOnly", shownDate.isBefore(today));
+			model.addAttribute("previousDate", shownDate.minusDays(1));
 			model.addAttribute("nextDate", shownDate.isBefore(horizonEnd) ? shownDate.plusDays(1) : null);
 			List<Room> allRooms = rooms.findAll(Sort.by("name"));
 			model.addAttribute("rooms", allRooms);

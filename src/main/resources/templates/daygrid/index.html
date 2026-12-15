@@ -7,6 +7,8 @@
 <body>
 	<h1>Campus Room Booking</h1>
 
+	<p th:if="${currentUser != null}"><a href="/bookings">My Bookings</a></p>
+
 	<form method="post" action="/switcher">
 		<label for="userId">Switcher</label>
 		<select id="userId" name="userId">
@@ -25,6 +27,8 @@
 
 	<section th:if="${currentUser != null and date != null}">
 		<h2 th:text="|Day grid — ${dateLabel}|">Day grid — Monday, 14 December 2026</h2>
+
+		<p th:if="${readOnly}">This date is in the past. Booking is closed.</p>
 
 		<nav>
 			<a th:if="${previousDate != null}" th:href="@{/(date=${previousDate})}">← Previous day</a>
