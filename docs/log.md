@@ -19,3 +19,4 @@
 | 2026-12-14 | Asmae | #14 Book a Free Slot | 26 min agent + réflexion | RAS, 8 cycles rouge/vert, une seule règle par ticket respectée |
 | 2026-12-14 | Asmae | #15 Conflit refusé en base | 23 min agent + réflexion | RAS, 22 tests, contrainte d'unicité sur Room + date + Slot, service transactionnel |
 | 2026-12-14 | Asmae | #16 Réserver à l'avance (PR #23) | ? | RAS, 40 tests, règle par règle en TDD, horizon 14 jours, Building hours 08:00–20:00 tous les jours, plafond 3 h, refus en anglais |
+| 2026-12-14 | Asmae | #17 Salles restreintes | 11 min agent + réflexion | 403 GET et POST, tests HTTP seulement, 45 tests |

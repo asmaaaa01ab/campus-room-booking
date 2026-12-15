@@ -47,7 +47,8 @@
 							th:with="holder=${heldSlots.get(room.id) != null ? heldSlots.get(room.id).get(slot) : null}">
 						<span th:if="${holder != null}" th:text="${holder}">Amina El Idrissi (Student)</span>
 						<span th:if="${holder == null and pastSlots.contains(slot)}">Past</span>
-						<a th:if="${holder == null and !pastSlots.contains(slot)}"
+						<span th:if="${holder == null and !pastSlots.contains(slot) and !bookableRoomIds.contains(room.id)}">Restricted</span>
+						<a th:if="${holder == null and !pastSlots.contains(slot) and bookableRoomIds.contains(room.id)}"
 								th:href="@{/bookings/new(roomId=${room.id},date=${date},start=${slot})}">Free</a>
 					</td>
 				</tr>

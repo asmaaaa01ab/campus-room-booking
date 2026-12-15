@@ -40,15 +40,18 @@ public class BookingController {
 	private final SlotRepository slots;
 	private final BookingService bookingService;
 	private final BookingRules bookingRules;
+	private final RestrictedRoomRule restrictedRoomRule;
 
 	public BookingController(UserRepository users, RoomRepository rooms, BookingRepository bookings,
-			SlotRepository slots, BookingService bookingService, BookingRules bookingRules) {
+			SlotRepository slots, BookingService bookingService, BookingRules bookingRules,
+			RestrictedRoomRule restrictedRoomRule) {
 		this.users = users;
 		this.rooms = rooms;
 		this.bookings = bookings;
 		this.slots = slots;
 		this.bookingService = bookingService;
 		this.bookingRules = bookingRules;
+		this.restrictedRoomRule = restrictedRoomRule;
 	}
 
 	@GetMapping("/bookings/new")
@@ -60,6 +63,14 @@ public class BookingController {
 		}
 		Room room = rooms.findById(roomId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+		try {
+			restrictedRoomRule.check(currentUser, room);
+		}
+		catch (RestrictedRoomRefusedException ex) {
+			response.setStatus(HttpStatus.FORBIDDEN.value());
+			return formView(room, date, start, ex.getMessage(), false, currentUser, model);
+		}
 
 		String error = null;
 		boolean canBook = true;
@@ -99,6 +110,14 @@ public class BookingController {
 		}
 		Room room = rooms.findById(roomId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+		try {
+			restrictedRoomRule.check(currentUser, room);
+		}
+		catch (RestrictedRoomRefusedException ex) {
+			response.setStatus(HttpStatus.FORBIDDEN.value());
+			return formView(room, date, start, ex.getMessage(), false, currentUser, model);
+		}
 
 		try {
 			bookingRules.checkRange(date, start, end);

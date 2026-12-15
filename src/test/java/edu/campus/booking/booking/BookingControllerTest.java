@@ -57,6 +57,78 @@ class BookingControllerTest {
 	}
 
 	@Test
+	void aStaffBooksTheRestrictedRoomThroughTheSameFlow() throws Exception {
+		Room hopper = room("Hopper 303");
+		LocalDate date = LocalDate.parse("2026-12-15");
+		MockHttpSession session = sessionAs("Claire Martin");
+
+		mockMvc.perform(get("/bookings/new")
+						.param("roomId", hopper.getId().toString())
+						.param("date", date.toString())
+						.param("start", "08:00")
+						.session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Hopper 303")))
+				.andExpect(content().string(containsString("Capacity: 12")))
+				.andExpect(xpath("//form[@action='/bookings']").exists())
+				.andExpect(xpath("//select[@name='end']/option").nodeCount(6));
+
+		MvcResult saved = mockMvc.perform(post("/bookings")
+						.param("roomId", hopper.getId().toString())
+						.param("date", date.toString())
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(session))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrlPattern("/bookings/*"))
+				.andReturn();
+
+		mockMvc.perform(get(saved.getResponse().getRedirectedUrl()).session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Booking confirmed")))
+				.andExpect(content().string(containsString("Hopper 303")))
+				.andExpect(content().string(containsString("Start: 08:00")))
+				.andExpect(content().string(containsString("End: 09:00")));
+
+		assertEquals(1, bookings.count());
+		assertEquals(2, slots.findByRoomAndDate(hopper, date).size());
+	}
+
+	@Test
+	void aStudentBookingOnARestrictedRoomIsRefusedAndWritesNothing() throws Exception {
+		Room hopper = room("Hopper 303");
+		LocalDate date = LocalDate.parse("2026-12-15");
+
+		mockMvc.perform(post("/bookings")
+						.param("roomId", hopper.getId().toString())
+						.param("date", date.toString())
+						.param("start", "08:00")
+						.param("end", "09:00")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isForbidden())
+				.andExpect(content().string(containsString(
+						"Choose another Room: only Staff may book a Restricted Room.")));
+
+		assertEquals(0, bookings.count());
+		assertEquals(0, slots.count());
+	}
+
+	@Test
+	void aStudentCannotOpenTheBookingFormForARestrictedRoom() throws Exception {
+		Room hopper = room("Hopper 303");
+
+		mockMvc.perform(get("/bookings/new")
+						.param("roomId", hopper.getId().toString())
+						.param("date", "2026-12-15")
+						.param("start", "10:00")
+						.session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isForbidden())
+				.andExpect(content().string(containsString(
+						"Choose another Room: only Staff may book a Restricted Room.")))
+				.andExpect(xpath("//form[@action='/bookings']").doesNotExist());
+	}
+
+	@Test
 	void aDateOutsideTheHorizonIsRefusedOnTheFormAndNothingIsSaved() throws Exception {
 		Long adaId = roomId("Ada Lovelace 101");
 		MockHttpSession session = sessionAs("Amina El Idrissi");

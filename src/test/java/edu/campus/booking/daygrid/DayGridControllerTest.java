@@ -165,12 +165,37 @@ class DayGridControllerTest {
 				.andExpect(xpath("//table/thead/tr/th").nodeCount(25))
 				.andExpect(xpath("//table/thead/tr/th[normalize-space(.)='08:00']").exists())
 				.andExpect(xpath("//table/thead/tr/th[normalize-space(.)='19:30']").exists())
-				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Free']").nodeCount(60))
+				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Free']").nodeCount(40))
 				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Past']").nodeCount(12))
+				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Restricted']").nodeCount(20))
 				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
 						+ "/td[1][normalize-space(.)='Past']").exists())
 				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
 						+ "/td[5][normalize-space(.)='Free']").exists());
+	}
+
+	@Test
+	void aStudentSeesTheRestrictedRoomButCannotStartABookingOnIt() throws Exception {
+		mockMvc.perform(get("/").param("date", "2026-12-15").session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Hopper 303']]").exists())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Hopper 303']]"
+						+ "/td[normalize-space(.)='Restricted']").nodeCount(24))
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Hopper 303']]/td/a").doesNotExist())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[1]/a[normalize-space(.)='Free']").exists());
+	}
+
+	@Test
+	void aStaffCanStartABookingOnTheRestrictedRoom() throws Exception {
+		Long hopperId = roomId("Hopper 303");
+
+		mockMvc.perform(get("/").param("date", "2026-12-15").session(sessionAs("Claire Martin")))
+				.andExpect(status().isOk())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Hopper 303']]"
+						+ "/td[1]/a[normalize-space(.)='Free' and contains(@href, 'roomId=" + hopperId + "')]").exists())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Hopper 303']]"
+						+ "/td[normalize-space(.)='Restricted']").doesNotExist());
 	}
 
 	@Test
@@ -204,6 +229,10 @@ class DayGridControllerTest {
 				.filter(room -> room.getName().equals(name))
 				.findFirst()
 				.orElseThrow();
+	}
+
+	private Long roomId(String name) {
+		return room(name).getId();
 	}
 
 	private User user(String displayName) {
