@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -97,7 +96,7 @@ class DayGridControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Day grid — Monday, 14 December 2026")))
 				.andExpect(xpath("//a[contains(normalize-space(.), 'Next day') and contains(@href, 'date=2026-12-15')]").exists())
-				.andExpect(xpath("//a[contains(normalize-space(.), 'Previous day')]").doesNotExist());
+				.andExpect(xpath("//a[contains(normalize-space(.), 'Previous day') and contains(@href, 'date=2026-12-13')]").exists());
 
 		mockMvc.perform(get("/").param("date", "2026-12-15").session(session))
 				.andExpect(status().isOk())
@@ -113,15 +112,33 @@ class DayGridControllerTest {
 	}
 
 	@Test
-	void aDateOutsideTheHorizonIsRefusedOnTheGrid() throws Exception {
+	void aPastDateShowsItsHeldSlotsReadOnlyAndSaysBookingIsClosed() throws Exception {
+		Room ada = room("Ada Lovelace 101");
+		hold(ada, LocalDate.parse("2026-12-10"), LocalTime.parse("08:00"), LocalTime.parse("09:00"),
+				user("Youssef Benali"));
+
+		mockMvc.perform(get("/").param("date", "2026-12-10").session(sessionAs("Amina El Idrissi")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Day grid — Thursday, 10 December 2026")))
+				.andExpect(content().string(containsString("This date is in the past. Booking is closed.")))
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[1][normalize-space(.)='Youssef Benali (Student)']").exists())
+				.andExpect(xpath("//table/tbody/tr[th[normalize-space(.)='Ada Lovelace 101']]"
+						+ "/td[2][normalize-space(.)='Youssef Benali (Student)']").exists())
+				.andExpect(xpath("//table/tbody/tr/td[normalize-space(.)='Past']").nodeCount(70))
+				.andExpect(xpath("//table//a").doesNotExist())
+				.andExpect(xpath("//a[contains(normalize-space(.), 'Previous day') and contains(@href, 'date=2026-12-09')]").exists())
+				.andExpect(xpath("//a[contains(normalize-space(.), 'Next day') and contains(@href, 'date=2026-12-11')]").exists());
+	}
+
+	@Test
+	void aFutureDateBeyondTheHorizonIsRefusedOnTheGrid() throws Exception {
 		MockHttpSession session = sessionAs("Amina El Idrissi");
 
-		for (String date : List.of("2026-12-13", "2026-12-29")) {
-			mockMvc.perform(get("/").param("date", date).session(session))
-					.andExpect(status().isBadRequest())
-					.andExpect(content().string(containsString("That date is outside the Booking horizon.")))
-					.andExpect(content().string(not(containsString("Day grid —"))));
-		}
+		mockMvc.perform(get("/").param("date", "2026-12-29").session(session))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().string(containsString("That date is outside the Booking horizon.")))
+				.andExpect(content().string(not(containsString("Day grid —"))));
 	}
 
 	@Test
