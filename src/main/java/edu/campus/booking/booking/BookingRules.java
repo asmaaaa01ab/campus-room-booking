@@ -13,6 +13,7 @@ public class BookingRules {
 
 	public static final int BOOKING_HORIZON_DAYS = 14;
 	public static final int MAX_BOOKING_MINUTES = 180;
+	public static final int BOOKING_LIMIT = 3;
 	public static final LocalTime BUILDING_HOURS_START = LocalTime.of(8, 0);
 	public static final LocalTime BUILDING_HOURS_END = LocalTime.of(20, 0);
 	static final String DATE_OUTSIDE_HORIZON =
@@ -81,8 +82,12 @@ public class BookingRules {
 		return time.getMinute() % 30 == 0 && time.getSecond() == 0 && time.getNano() == 0;
 	}
 
+	public LocalDateTime now() {
+		return LocalDateTime.now(clock);
+	}
+
 	public boolean hasStarted(LocalDate date, LocalTime slot) {
-		return LocalDateTime.of(date, slot).isBefore(LocalDateTime.now(clock));
+		return LocalDateTime.of(date, slot).isBefore(now());
 	}
 
 }
