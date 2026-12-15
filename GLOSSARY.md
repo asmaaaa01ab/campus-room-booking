@@ -52,6 +52,15 @@ _Avoid_: reservation, event
 A **Booking** that has not been cancelled. Only an **Active Booking** holds its **Slots**.
 _Avoid_: live booking, current booking
 
+**Upcoming Booking**:
+A **Booking** whose first **Slot** has not started yet, whether or not it is cancelled. This is the boundary of the Upcoming section on My Bookings. Only an **Upcoming Booking** that is also an **Active Booking** counts toward the **Booking Limit**.
+Example: a cancelled **Upcoming Booking** is listed under Upcoming on My Bookings but does not count toward the **Booking Limit**.
+_Avoid_: future booking, current booking
+
+**Booking Limit**:
+The rule that one **User** may hold at most 3 **Upcoming Bookings** that are also **Active Bookings** at once. Each **Booking** counts once regardless of length; cancelled **Bookings** do not count. The same limit applies to every **Role**.
+_Avoid_: cap, quota, allowance
+
 **Cancellation**:
 The act by which the owning **User** withdraws a **Booking** before its first **Slot**. A cancelled **Booking** keeps its record but no longer holds its **Room**.
 _Avoid_: deletion, removal, revocation
