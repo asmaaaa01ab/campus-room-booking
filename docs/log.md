@@ -24,3 +24,4 @@
 | 2026-12-15 | Asmae | #19 Dates passées et mes Bookings | ? | RAS, 61 tests, Day grid en lecture seule avec bandeau, My Bookings groupé Upcoming/Past, annulées marquées, chaque entrée vers sa confirmation |
 | 2026-12-15 | Asmae | Demande de changement : grilling (session-2) | ? | La demande du client était floue (limiter les réservations par personne) : 8 questions, ADR-0025, 2 termes de glossaire |
 | 2026-12-15 | Asmae | #27 Booking Limit | 12 min agent + réflexion | Test du verrou sur H2 fichier : échoue sans @Lock, passe avec. Aucun ancien test modifié |
+| 2026-12-14 | Asmae | E2 - Spec (issue #12) | ? | RAS : 6 user stories, spec relue avant les tickets. Label ready-for-agent retiré à la main de la spec |
