@@ -76,9 +76,15 @@ public class BookingController {
 		boolean canBook = true;
 		try {
 			bookingRules.checkStart(date, start);
+			bookingService.checkBookingLimit(currentUser);
 		}
 		catch (BookingRefusedException ex) {
 			response.setStatus(HttpStatus.BAD_REQUEST.value());
+			error = ex.getMessage();
+			canBook = false;
+		}
+		catch (BookingLimitException ex) {
+			response.setStatus(HttpStatus.CONFLICT.value());
 			error = ex.getMessage();
 			canBook = false;
 		}
@@ -154,6 +160,10 @@ public class BookingController {
 		try {
 			Booking booking = bookingService.book(currentUser, room, date, start, end);
 			return "redirect:/bookings/" + booking.getId();
+		}
+		catch (BookingLimitException ex) {
+			response.setStatus(HttpStatus.CONFLICT.value());
+			return formView(room, date, start, ex.getMessage(), false, currentUser, model);
 		}
 		catch (ConflictException ex) {
 			response.setStatus(HttpStatus.CONFLICT.value());
