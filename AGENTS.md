@@ -29,3 +29,9 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Course constraints
+- No real authentication, passwords, registration or SSO: Users are seeded and chosen in the Switcher (ADR-0021).
+- H2 in file mode, single application instance. English UI only.
+- The out-of-scope list in ADR-0019 stays out of scope.
+- When the brief is ambiguous, ask before choosing a default, and record the assumption.
